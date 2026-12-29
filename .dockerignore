@@ -1,0 +1,7 @@
+.git
+target
+*.md
+k8s
+monitoring
+Jenkinsfile
+docker-compose.yml

@@ -1,0 +1,97 @@
+# Local DevSecOps stack: Jenkins + SonarQube + Nexus (+ app, Prometheus, Grafana).
+# Usage:  docker compose up -d
+#         docker compose --profile monitoring up -d   # also app/prometheus/grafana
+# CHANGE_ME passwords below are for LOCAL LEARNING ONLY - change them, and never
+# reuse them anywhere real. Do not commit a real .env file.
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk17
+    container_name: devsecops-jenkins
+    restart: unless-stopped
+    ports:
+      - "8081:8080"      # Jenkins UI  -> http://localhost:8081
+      - "50000:50000"    # inbound agents
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # Lets Jenkins build/push Docker images on the host daemon (local dev only;
+      # this is effectively root on the host - never do this in production).
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=true"
+
+  sonarqube:
+    image: sonarqube:community
+    container_name: devsecops-sonarqube
+    restart: unless-stopped
+    ports:
+      - "9000:9000"      # SonarQube UI -> http://localhost:9000 (admin/admin first login)
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    # SonarQube needs vm.max_map_count >= 524288 on Linux hosts:
+    #   sudo sysctl -w vm.max_map_count=524288
+
+  nexus:
+    image: sonatype/nexus3:latest
+    container_name: devsecops-nexus
+    restart: unless-stopped
+    ports:
+      - "8082:8081"      # Nexus UI/API -> http://localhost:8082
+      - "8083:8083"      # Docker hosted repo connector (create it in Nexus, port 8083)
+    volumes:
+      - nexus_data:/nexus-data
+    # First-login admin password is generated inside the container:
+    #   docker exec devsecops-nexus cat /nexus-data/admin.password
+
+  app:
+    profiles: ["monitoring"]
+    build: .
+    container_name: devsecops-app
+    restart: unless-stopped
+    ports:
+      - "8080:8080"      # App -> http://localhost:8080  (/health, /metrics)
+    environment:
+      PORT: "8080"
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:latest
+    container_name: devsecops-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"      # Prometheus UI -> http://localhost:9090
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - app
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:latest
+    container_name: devsecops-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"      # Grafana UI -> http://localhost:3000
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: "CHANGE_ME_grafana_password"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  jenkins_home:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
+  nexus_data:
+  prometheus_data:
+  grafana_data:
