@@ -1,0 +1,20 @@
+# Prometheus config: scrapes the demo app's /metrics endpoint.
+# In docker-compose the app service is reachable as "app:8080".
+# Running Prometheus on your host instead? Change the target to localhost:8080.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: devsecops-demo-app
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - app:8080
+        labels:
+          app: devsecops-demo-app
+
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
