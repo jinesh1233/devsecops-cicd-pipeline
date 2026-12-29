@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devsecops-demo-app
+  namespace: devsecops-demo
+  labels:
+    app: devsecops-demo-app
+spec:
+  type: ClusterIP
+  selector:
+    app: devsecops-demo-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+# Local access:  kubectl port-forward -n devsecops-demo svc/devsecops-demo-app 8080:80
+# On minikube/kind you can change type to NodePort or LoadBalancer instead.
